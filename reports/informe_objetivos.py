@@ -19,6 +19,10 @@ Reglas (acordadas con jefatura de proyectos):
   columnas de este informe. Si el cambio fue en un mes que no se ve (p. ej. la
   validacion pasa de enero a febrero con columnas oct-dic), cuando ese mes
   entre en la tabla el proyecto sale sin marcar en su nueva columna.
+- Solo se marca la primera fase que se retrasa en el corte: si una fase
+  anterior del proyecto ya se ha retrasado (o se ha parado), los retrasos de
+  las fases siguientes son consecuencia de ese y salen sin marcar, solo en su
+  nuevo mes.
 - Meses ya pasados: lo que no esta conseguido sale en rojo (retrasado).
 - Hitos retrasados: los proyectos de 100 h o mas marcados en naranja o rojo,
   con un motivo que se escribe en la app (con el ultimo comentario como pista).
@@ -178,6 +182,29 @@ def _is_later(new: tuple[int, int] | None, old: tuple[int, int]) -> bool:
     return new is None or new > old
 
 
+def _primer_hito_retrasado(actual: dict[str, dict], anterior: dict[str, dict] | None) -> dict[str, int]:
+    """Por proyecto, el indice (en HITOS) de la primera fase sin OK que se ha
+    retrasado respecto al corte anterior: su fecha ha pasado a un mes posterior,
+    se ha quedado sin fecha o el proyecto se ha parado. Los retrasos de las
+    fases siguientes se entienden consecuencia de ese y no se marcan."""
+    result: dict[str, int] = {}
+    if anterior is None:
+        return result
+    for code, row in actual.items():
+        previous = anterior.get(code)
+        if previous is None:
+            continue
+        for index, (_key, date_col, ok_col, _title) in enumerate(HITOS):
+            old_month = _month(previous.get(date_col))
+            if row.get(ok_col) or (old_month is None and _month(row.get(date_col)) is None):
+                continue
+            moved = old_month is not None and _is_later(_month(row.get(date_col)), old_month)
+            if moved or (_stopped(row) and not _stopped(previous)):
+                result[code] = index
+                break
+    return result
+
+
 def fetch_rows(cur: psycopg.Cursor, corte: dict, equipos: list[str], tipos: list[str]) -> dict[str, dict] | None:
     """Filas Normal/Closed del detalle del corte por codigo (primera fila de cada codigo)."""
     filas = filas_corte(cur, corte, equipos, tipos)
@@ -213,8 +240,9 @@ def calcular_objetivos(
     current = (fecha_corte.year, fecha_corte.month)
     meses = meses or meses_tabla(fecha_corte, [])
     resultado = {}
+    primer_retraso = _primer_hito_retrasado(actual, anterior)
 
-    for key, date_col, ok_col, title in HITOS:
+    for index, (key, date_col, ok_col, title) in enumerate(HITOS):
         celdas: dict[tuple, list[dict]] = {(ym, t): [] for ym in meses for t in TRAMOS}
 
         def _entrada(code: str, row: dict, estado: str, nuevo_mes=None) -> dict:
@@ -241,6 +269,10 @@ def calcular_objetivos(
                 and not row.get(ok_col)
             )
             stopped_now = _stopped(row) and not _stopped(previous) and not row.get(ok_col)
+            if primer_retraso.get(code, len(HITOS)) < index:
+                # Una fase anterior ya se retraso en este corte: este retraso es
+                # consecuencia de aquel, sale sin marcar en su nuevo mes.
+                replanned = stopped_now = False
 
             if replanned:
                 if month is not None and month == _add_months(old_month, 1) and not _stopped(row):
