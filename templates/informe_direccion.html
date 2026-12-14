@@ -14,6 +14,9 @@
     .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .25rem .75rem; }
     tr.interno td { color: #6b7280; }
     .resumen ul { margin-bottom: .5rem; }
+    .ajustes-form input { max-width: 120px; }
+    .ajustes-form .calc { font-size: .75rem; color: #6b7280; }
+    .ajustes-form td, .ajustes-form th { vertical-align: top; }
   </style>
   <link rel="stylesheet" href="/static/theme.css">
 </head>
@@ -158,6 +161,7 @@
                 <td class="small">
                   {{ c.origen }}
                   {% if c.importado_de %}<div class="muted">de {{ c.importado_de }}</div>{% endif %}
+                  {% if c.ajustado %}<div><span class="badge text-bg-warning" title="Tiene valores corregidos a mano">Ajustado</span></div>{% endif %}
                 </td>
                 <td class="small">
                   {{ c.all_orders or '—' }}<br><span class="muted">{{ c.ots or '—' }}</span>
@@ -174,6 +178,9 @@
                   <button class="btn btn-sm btn-outline-secondary resumen-btn" type="button" title="Ver entradas/salidas">
                     <i class="bi bi-arrow-left-right"></i>
                   </button>
+                  <button class="btn btn-sm {{ 'btn-warning' if c.ajustado else 'btn-outline-secondary' }} ajustes-btn" type="button" title="Ajustar valores a mano">
+                    <i class="bi bi-pencil-square"></i>
+                  </button>
                   {% if c.puede_recalcular %}
                   <button class="btn btn-sm btn-outline-secondary recalc-btn" type="button" title="Recalcular con los datos actuales">
                     <i class="bi bi-arrow-clockwise"></i>
@@ -185,6 +192,7 @@
                 </td>
               </tr>
               <tr class="resumen-row" hidden><td colspan="7" class="resumen small bg-light"></td></tr>
+              <tr class="ajustes-row" hidden><td colspan="7" class="small bg-light"></td></tr>
               {% else %}
               <tr><td colspan="7" class="muted">Todavía no hay cortes.</td></tr>
               {% endfor %}
@@ -340,10 +348,13 @@
       if (!data.delta) return `<div class="text-warning">${esc(data.aviso_delta)}</div>`;
       const e = data.delta.entradas, s = data.delta.salidas, q = data.delta.cuadre;
       const small = list => `${list.length} proyectos · ${fmtHours(list.reduce((a, i) => a + i.hours, 0))} h`;
+      const motivo = q.ajuste_manual
+        ? 'este corte o el anterior tienen horas ajustadas a mano, que no salen del detalle de proyectos'
+        : 'los cortes cargados del Excel pueden diferir un poco de la BD';
       const cuadre = Math.abs(q.diferencia) < 1
         ? `<span class="text-success">Cuadra con la variación de horas totales (${fmtHours(q.variacion_totales)} h).</span>`
         : `<span class="text-warning">No cuadra: neto ${fmtHours(q.neto)} h frente a variación de horas totales ${fmtHours(q.variacion_totales)} h
-           (diferencia ${fmtHours(q.diferencia)} h; los cortes cargados del Excel pueden diferir un poco de la BD).</span>`;
+           (diferencia ${fmtHours(q.diferencia)} h; ${motivo}).</span>`;
       return `<div class="mb-2">Comparado con el corte de dirección del <strong>${data.anterior}</strong>. ${cuadre}</div>
         <div class="row">
           <div class="col-md-6">
@@ -360,6 +371,74 @@
             <div class="fw-semibold">Proyectos &lt;100 h</div><div>${small(s.tramos.s)}</div>
           </div>
         </div>`;
+    }
+
+    const TRAMOS = [['s', '≤ 100 h'], ['m', '100-400 h'], ['l', '≥ 400 h']];
+    const SERIES = [['total', 'Total'], ['pendiente', 'Pendiente'], ['ejecutable', 'Ejecutable']];
+    const HORAS = [['totales', 'total'], ['pendientes', 'pendiente'], ['ejecutables', 'ejecutable']];
+
+    function num(name, value, calc) {
+      return `<input type="number" min="0" step="1" class="form-control form-control-sm" name="${name}" value="${value ?? ''}" required>
+              <div class="calc">Calculado: ${calc ?? '—'}</div>`;
+    }
+
+    function ajustesHtml(d) {
+      const ef = d.efectivas, ca = d.calculadas;
+      const proyectos = `
+        <div class="fw-semibold mb-1">Proyectos (diapositiva 4)</div>
+        <div class="d-flex gap-3 mb-3">
+          <div><label class="form-label mb-0">Totales</label>${num('p_totales', ef.proyectos?.totales, ca.proyectos?.totales)}</div>
+          <div><label class="form-label mb-0">Activos</label>${num('p_activos', ef.proyectos?.activos, ca.proyectos?.activos)}</div>
+        </div>`;
+      let horas;
+      if (d.permite_tramos) {
+        const filas = TRAMOS.map(([g, label]) => `<tr><th class="fw-normal">${label}</th>` +
+          SERIES.map(([s]) => `<td>${num(`t_${g}_${s}`, ef.tramos?.[g]?.[s], ca.tramos?.[g]?.[s])}</td>`).join('') + '</tr>').join('');
+        const general = SERIES.map(([s]) => `<td class="fw-semibold" data-suma="${s}"></td>`).join('');
+        horas = `
+          <div class="fw-semibold mb-1">Horas por tamaño de proyecto (diapositivas 4, 6 y 7)</div>
+          <div class="muted mb-1">Las horas generales son la suma de los tramos, así tartas, barras e histórico cuadran.</div>
+          <table class="table table-sm table-borderless w-auto mb-2">
+            <thead><tr><th></th>${SERIES.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead>
+            <tbody>${filas}<tr class="border-top"><th>General</th>${general}</tr></tbody>
+          </table>`;
+      } else {
+        horas = `
+          <div class="fw-semibold mb-1">Horas generales (punto del histórico, diapositiva 4)</div>
+          <div class="muted mb-1">Hay un corte de dirección posterior: este corte solo aparece como punto del histórico,
+            por eso no se ajustan los tramos (tartas y barras).${d.ajustes?.tramos ? ' Se conservan los tramos que se ajustaron antes.' : ''}</div>
+          <div class="d-flex gap-3 mb-2">` +
+          HORAS.map(([k, s]) => `<div><label class="form-label mb-0">${SERIES.find(x => x[0] === s)[1]}</label>${num(`h_${k}`, ef.horas?.[k], ca.horas?.[k])}</div>`).join('') +
+          `</div>`;
+      }
+      return `<form class="ajustes-form py-2">
+          <div class="fw-semibold fs-6 mb-2">Ajustar valores del corte</div>
+          ${proyectos}${horas}
+          <div class="d-flex gap-2 align-items-center">
+            <button class="btn btn-sm btn-primary" type="submit">Guardar ajustes</button>
+            ${d.ajustes ? '<button class="btn btn-sm btn-outline-danger quitar-btn" type="button">Volver a los valores calculados</button>' : ''}
+            <button class="btn btn-sm btn-outline-secondary cancelar-btn" type="button">Cancelar</button>
+            <span class="text-danger ajustes-error"></span>
+          </div>
+        </form>`;
+    }
+
+    function ajustesPayload(form, permiteTramos) {
+      const v = name => Number(form.elements[name].value);
+      const payload = { proyectos: { totales: v('p_totales'), activos: v('p_activos') } };
+      if (permiteTramos) {
+        payload.tramos = Object.fromEntries(TRAMOS.map(([g]) => [g, Object.fromEntries(SERIES.map(([s]) => [s, v(`t_${g}_${s}`)]))]));
+      } else {
+        payload.horas = Object.fromEntries(HORAS.map(([k]) => [k, v(`h_${k}`)]));
+      }
+      return payload;
+    }
+
+    function actualizarSumas(form) {
+      form.querySelectorAll('[data-suma]').forEach(cell => {
+        const s = cell.dataset.suma;
+        cell.textContent = TRAMOS.reduce((acc, [g]) => acc + (Number(form.elements[`t_${g}_${s}`].value) || 0), 0).toLocaleString('es-ES');
+      });
     }
 
     document.querySelectorAll('tr[data-id]').forEach(row => {
@@ -380,8 +459,36 @@
           cell.innerHTML = resumenHtml(await api(`/api/informe-direccion/cortes/${id}/resumen`));
         } catch (err) { cell.textContent = err.message; }
       });
+      row.querySelector('.ajustes-btn').addEventListener('click', async () => {
+        const detail = row.nextElementSibling.nextElementSibling;
+        if (!detail.hidden) { detail.hidden = true; return; }
+        const cell = detail.querySelector('td');
+        cell.textContent = 'Cargando…';
+        detail.hidden = false;
+        try {
+          const data = await api(`/api/informe-direccion/cortes/${id}/ajustes`);
+          cell.innerHTML = ajustesHtml(data);
+          const form = cell.querySelector('form');
+          const error = form.querySelector('.ajustes-error');
+          if (data.permite_tramos) { actualizarSumas(form); form.addEventListener('input', () => actualizarSumas(form)); }
+          form.querySelector('.cancelar-btn').addEventListener('click', () => { detail.hidden = true; });
+          form.querySelector('.quitar-btn')?.addEventListener('click', async () => {
+            if (!confirm('¿Quitar los ajustes y volver a los valores calculados?')) return;
+            try { await api(`/api/informe-direccion/cortes/${id}/ajustes`, { method: 'DELETE' }); location.reload(); }
+            catch (err) { error.textContent = err.message; }
+          });
+          form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            error.textContent = '';
+            try {
+              await api(`/api/informe-direccion/cortes/${id}/ajustes`, { method: 'PUT', body: JSON.stringify(ajustesPayload(form, data.permite_tramos)) });
+              location.reload();
+            } catch (err) { error.textContent = err.message; }
+          });
+        } catch (err) { cell.textContent = err.message; }
+      });
       row.querySelector('.recalc-btn')?.addEventListener('click', async () => {
-        if (!confirm('¿Recalcular este corte con los datos actuales de la base de datos? Se sustituyen sus cifras guardadas.')) return;
+        if (!confirm('¿Recalcular este corte con los datos actuales de la base de datos? Se sustituyen sus cifras calculadas (los ajustes manuales se mantienen).')) return;
         try { await api(`/api/informe-direccion/cortes/${id}/recalcular`, { method: 'POST' }); location.reload(); }
         catch (err) { alert(err.message); }
       });

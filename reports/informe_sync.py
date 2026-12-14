@@ -37,6 +37,7 @@ from reports.informe_direccion import (
     TIPO_DIRECCION,
     detalle_json,
     completar_detalles,
+    aplicar_ajustes,
     ensure_informe_storage,
     guardar_detalle,
     list_cortes,
@@ -45,7 +46,7 @@ from reports.informe_objetivos import HISTORICO_CORTES, ensure_objetivos_storage
 from reports.project_closures import ensure_closed_hours_review_storage
 
 FORMATO = "informe-direccion"
-VERSION = 1
+VERSION = 2  # 2: cortes con ajustes_manuales
 CORTES_EXPORTADOS = HISTORICO_CORTES
 
 APP_SETTING_PM_NAME = "pm_name"
@@ -354,7 +355,8 @@ def exportar(cur: psycopg.Cursor) -> tuple[bytes, str]:
             "origen": corte["origen"],
             "equipos": corte["equipos"],
             "tipos_proyecto": corte["tipos_proyecto"],
-            "metricas": corte["metricas"],
+            "metricas": corte["metricas_calculadas"],
+            "ajustes_manuales": corte["ajustes_manuales"],
             "all_orders": _filename(cur, corte["all_orders_import_id"]),
             "ots": _filename(cur, corte["ots_import_id"]),
             "importado_de": corte.get("importado_de"),
@@ -446,11 +448,12 @@ def importar(cur: psycopg.Cursor, data: dict) -> dict:
         fecha = date.fromisoformat(corte["fecha_corte"])
         local = existentes.get(fecha)
         if local is not None:
-            diferente = _resumen_cifras(local["metricas"]) != _resumen_cifras(corte["metricas"])
+            remotas = aplicar_ajustes(corte["metricas"], corte.get("ajustes_manuales"))
+            diferente = _resumen_cifras(local["metricas"]) != _resumen_cifras(remotas)
             resumen["cortes_saltados"].append({
                 "fecha": fecha.isoformat(),
                 "diferencias": (f"tuyo {_resumen_cifras(local['metricas'])}, "
-                                f"fichero {_resumen_cifras(corte['metricas'])}") if diferente else None,
+                                f"fichero {_resumen_cifras(remotas)}") if diferente else None,
             })
             continue
         ao_id = _buscar_importacion(cur, corte.get("all_orders"), True)
@@ -458,13 +461,14 @@ def importar(cur: psycopg.Cursor, data: dict) -> dict:
         cur.execute(
             """
             INSERT INTO informe_cortes (fecha_corte, tipo, origen, all_orders_import_id, ots_import_id,
-                                        equipos, tipos_proyecto, metricas, importado_de)
-            VALUES (%s, 'DIRECCION', %s, %s, %s, %s, %s, %s, %s)
+                                        equipos, tipos_proyecto, metricas, importado_de, ajustes_manuales)
+            VALUES (%s, 'DIRECCION', %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (fecha, corte.get("origen") or "APP", ao_id, ots_id, json.dumps(corte.get("equipos") or []),
              json.dumps(corte.get("tipos_proyecto") or []), json.dumps(corte["metricas"]),
-             corte.get("importado_de") or data.get("exportado_por")),
+             corte.get("importado_de") or data.get("exportado_por"),
+             json.dumps(corte["ajustes_manuales"]) if corte.get("ajustes_manuales") else None),
         )
         corte_id = cur.fetchone()[0]
         if corte.get("detalle") is not None:

@@ -19,6 +19,7 @@ Fuente: `all_orders_snapshot` filtrado por equipos y tipo de proyecto
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -92,6 +93,8 @@ def ensure_informe_storage(cur: psycopg.Cursor) -> None:
     )
     # Quien exporto el corte, si vino de otra base de datos
     cur.execute("ALTER TABLE informe_cortes ADD COLUMN IF NOT EXISTS importado_de TEXT;")
+    # Valores corregidos a mano (ver aplicar_ajustes); las metricas calculadas no se tocan
+    cur.execute("ALTER TABLE informe_cortes ADD COLUMN IF NOT EXISTS ajustes_manuales JSONB;")
     # Foto del detalle de proyectos del corte (filtrado por sus equipos y tipos):
     # el corte no depende de la importacion AllOrders y se puede exportar.
     cur.execute(
@@ -575,24 +578,152 @@ def fetch_filter_options(cur: psycopg.Cursor, import_id: int) -> dict:
 
 CORTE_COLUMNS = (
     "id", "fecha_corte", "tipo", "origen", "all_orders_import_id", "ots_import_id",
-    "equipos", "tipos_proyecto", "metricas", "importado_de",
+    "equipos", "tipos_proyecto", "metricas", "importado_de", "ajustes_manuales",
 )
+
+SIZE_GROUPS = ("s", "m", "l")
+TRAMO_SERIES = ("total", "pendiente", "ejecutable")
+HORAS_KEYS = ("totales", "pendientes", "ejecutables")
+# Serie de tramos que suma cada clave de horas generales
+HORAS_DESDE_TRAMO = {"totales": "total", "pendientes": "pendiente", "ejecutables": "ejecutable"}
+
+
+# ------------------------------------
+# Ajustes manuales
+# ------------------------------------
+# Cuando direccion corrige a mano las cifras de un informe, se guardan en
+# `ajustes_manuales` sin tocar las metricas calculadas (Recalcular no las pierde
+# y se puede volver al valor calculado). Estructura, cada parte opcional:
+#   {"proyectos": {"totales", "activos"},
+#    "tramos": {"s"|"m"|"l": {"total", "pendiente", "ejecutable"}},
+#    "horas": {"totales", "pendientes", "ejecutables"}}
+# Si hay tramos, las horas generales son su suma (tartas, barras y la
+# diapositiva 4 cuadran). Los tramos solo se pueden ajustar si no hay un corte
+# DIRECCION posterior: despues solo se usan sus totales como punto del historico,
+# y entonces se ajustan las horas generales directamente.
+
+def aplicar_ajustes(metricas: dict, ajustes: dict | None) -> dict:
+    """Metricas que usa el informe: las calculadas con los ajustes manuales encima."""
+    result = copy.deepcopy(metricas or {})
+    if not ajustes:
+        return result
+    proyectos = ajustes.get("proyectos")
+    if proyectos:
+        result["proyectos"] = {**(result.get("proyectos") or {}), **proyectos,
+                               "parados": proyectos["totales"] - proyectos["activos"]}
+    tramos = ajustes.get("tramos")
+    if tramos:
+        result["tramos"] = copy.deepcopy(tramos)
+    if ajustes.get("horas"):
+        result["horas"] = dict(ajustes["horas"])
+    elif tramos:
+        result["horas"] = {key: sum(tramos[g][HORAS_DESDE_TRAMO[key]] for g in SIZE_GROUPS) for key in HORAS_KEYS}
+    return result
+
+
+def horas_ajustadas(ajustes: dict | None) -> bool:
+    return bool(ajustes and (ajustes.get("horas") or ajustes.get("tramos")))
+
+
+def _entero(value: object, campo: str) -> int:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{campo}: valor no valido") from None
+    if number < 0 or number != int(number):
+        raise ValueError(f"{campo}: debe ser un numero entero no negativo")
+    return int(number)
+
+
+def normalizar_ajustes(calculadas: dict, anteriores: dict | None, payload: dict,
+                       permite_tramos: bool) -> dict | None:
+    """Valida lo enviado y devuelve los ajustes a guardar (None si coincide con lo calculado).
+
+    `payload`: {"proyectos": {...}, "tramos": {...} | None, "horas": {...} | None}.
+    Con tramos permitidos se envian tramos (las horas generales salen de su suma);
+    sin ellos, horas generales. Los tramos ajustados antes de existir un corte
+    posterior se conservan tal cual."""
+    calculadas = calculadas or {}
+    ajustes: dict = {}
+
+    proyectos = payload.get("proyectos")
+    if proyectos:
+        totales = _entero(proyectos.get("totales"), "Proyectos totales")
+        activos = _entero(proyectos.get("activos"), "Proyectos activos")
+        if activos > totales:
+            raise ValueError("Los proyectos activos no pueden ser mas que los totales")
+        calc = calculadas.get("proyectos") or {}
+        if (totales, activos) != (calc.get("totales"), calc.get("activos")):
+            ajustes["proyectos"] = {"totales": totales, "activos": activos}
+
+    tramos = payload.get("tramos")
+    horas = payload.get("horas")
+    if tramos:
+        if not permite_tramos:
+            raise ValueError("Ya hay un corte de direccion posterior: solo se pueden ajustar las horas generales.")
+        limpio = {
+            g: {s: _entero((tramos.get(g) or {}).get(s), f"Tramo {g} {s}") for s in TRAMO_SERIES}
+            for g in SIZE_GROUPS
+        }
+        if limpio != {g: {s: (calculadas.get("tramos") or {}).get(g, {}).get(s) for s in TRAMO_SERIES}
+                      for g in SIZE_GROUPS}:
+            ajustes["tramos"] = limpio
+    elif horas:
+        if permite_tramos:
+            raise ValueError("En el ultimo corte las horas se ajustan por tramos.")
+        limpio = {key: _entero(horas.get(key), f"Horas {key}") for key in HORAS_KEYS}
+        if limpio != {key: (calculadas.get("horas") or {}).get(key) for key in HORAS_KEYS}:
+            ajustes["horas"] = limpio
+        if anteriores and anteriores.get("tramos"):
+            ajustes["tramos"] = anteriores["tramos"]
+
+    return ajustes or None
+
+
+def _corte_desde_fila(row: tuple) -> dict:
+    corte = dict(zip(CORTE_COLUMNS, row))
+    corte["metricas_calculadas"] = corte["metricas"] or {}
+    corte["metricas"] = aplicar_ajustes(corte["metricas_calculadas"], corte["ajustes_manuales"])
+    return corte
 
 
 def list_cortes(cur: psycopg.Cursor, tipo: str | None = None) -> list[dict]:
+    """Cortes con `metricas` ya ajustadas; las originales en `metricas_calculadas`."""
     sql = f"SELECT {', '.join(CORTE_COLUMNS)} FROM informe_cortes"
     params: tuple = ()
     if tipo:
         sql += " WHERE tipo = %s"
         params = (tipo,)
     cur.execute(sql + " ORDER BY fecha_corte, id", params)
-    return [dict(zip(CORTE_COLUMNS, row)) for row in cur.fetchall()]
+    return [_corte_desde_fila(row) for row in cur.fetchall()]
 
 
 def get_corte(cur: psycopg.Cursor, corte_id: int) -> dict | None:
     cur.execute(f"SELECT {', '.join(CORTE_COLUMNS)} FROM informe_cortes WHERE id = %s", (corte_id,))
     row = cur.fetchone()
-    return dict(zip(CORTE_COLUMNS, row)) if row else None
+    return _corte_desde_fila(row) if row else None
+
+
+def hay_corte_direccion_posterior(cur: psycopg.Cursor, corte: dict) -> bool:
+    cur.execute(
+        """
+        SELECT EXISTS (SELECT 1 FROM informe_cortes
+                       WHERE tipo = 'DIRECCION' AND id <> %s
+                         AND (fecha_corte > %s OR (fecha_corte = %s AND id > %s)))
+        """,
+        (corte["id"], corte["fecha_corte"], corte["fecha_corte"], corte["id"]),
+    )
+    return cur.fetchone()[0]
+
+
+def guardar_ajustes(cur: psycopg.Cursor, corte: dict, payload: dict) -> dict | None:
+    ajustes = normalizar_ajustes(corte["metricas_calculadas"], corte["ajustes_manuales"], payload,
+                                 not hay_corte_direccion_posterior(cur, corte))
+    cur.execute(
+        "UPDATE informe_cortes SET ajustes_manuales = %s, updated_at = now() WHERE id = %s",
+        (json.dumps(ajustes) if ajustes else None, corte["id"]),
+    )
+    return ajustes
 
 
 def corte_anterior_direccion(cur: psycopg.Cursor, corte: dict) -> dict | None:
@@ -721,7 +852,11 @@ def datos_presentacion(cur: psycopg.Cursor, corte: dict) -> dict:
         neto = delta["entradas"]["total_horas"] - delta["salidas"]["total_horas"]
         variacion = (corte["metricas"].get("horas") or {}).get("totales", 0) - \
             (anterior["metricas"].get("horas") or {}).get("totales", 0)
-        delta["cuadre"] = {"neto": neto, "variacion_totales": variacion, "diferencia": variacion - neto}
+        delta["cuadre"] = {
+            "neto": neto, "variacion_totales": variacion, "diferencia": variacion - neto,
+            # Las horas corregidas a mano no salen del detalle de proyectos: no cuadran
+            "ajuste_manual": horas_ajustadas(corte["ajustes_manuales"]) or horas_ajustadas(anterior["ajustes_manuales"]),
+        }
 
     return {
         "corte": corte,
