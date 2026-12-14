@@ -142,5 +142,87 @@ class CompararCortesTests(unittest.TestCase):
         self.assertEqual(neto, total_new - total_old)
 
 
+CALCULADAS = {
+    "proyectos": {"totales": 50, "activos": 45, "parados": 5},
+    "horas": {"totales": 1000, "pendientes": 600, "ejecutables": 400},
+    "tramos": {
+        "s": {"total": 100, "pendiente": 50, "ejecutable": 40},
+        "m": {"total": 300, "pendiente": 200, "ejecutable": 160},
+        "l": {"total": 600, "pendiente": 350, "ejecutable": 200},
+    },
+    "entregas": {"horas": [1]},
+}
+
+
+def tramos(**cambios):
+    result = {g: dict(v) for g, v in CALCULADAS["tramos"].items()}
+    for key, value in cambios.items():
+        group, serie = key.split("_")
+        result[group][serie] = value
+    return result
+
+
+class AjustesTests(unittest.TestCase):
+    def test_sin_ajustes_devuelve_lo_calculado(self):
+        self.assertEqual(inf.aplicar_ajustes(CALCULADAS, None), CALCULADAS)
+
+    def test_tramos_ajustados_recalculan_horas_generales(self):
+        ajustes = inf.normalizar_ajustes(CALCULADAS, None, {
+            "proyectos": {"totales": 50, "activos": 45},
+            "tramos": tramos(l_total=500, l_pendiente=300),
+        }, permite_tramos=True)
+        self.assertEqual(set(ajustes), {"tramos"})
+        efectivas = inf.aplicar_ajustes(CALCULADAS, ajustes)
+        self.assertEqual(efectivas["horas"], {"totales": 900, "pendientes": 550, "ejecutables": 400})
+        self.assertEqual(efectivas["tramos"]["l"]["total"], 500)
+        self.assertEqual(efectivas["entregas"], CALCULADAS["entregas"])
+        self.assertEqual(CALCULADAS["tramos"]["l"]["total"], 600)  # no muta las calculadas
+
+    def test_tramos_sin_cambios_no_alteran_horas_por_redondeo(self):
+        calculadas = {**CALCULADAS, "horas": {"totales": 1001, "pendientes": 600, "ejecutables": 400}}
+        ajustes = inf.normalizar_ajustes(calculadas, None, {
+            "proyectos": {"totales": 48, "activos": 44}, "tramos": tramos(),
+        }, permite_tramos=True)
+        self.assertEqual(ajustes, {"proyectos": {"totales": 48, "activos": 44}})
+        efectivas = inf.aplicar_ajustes(calculadas, ajustes)
+        self.assertEqual(efectivas["horas"]["totales"], 1001)
+        self.assertEqual(efectivas["proyectos"]["parados"], 4)
+
+    def test_tramos_no_permitidos_con_corte_posterior(self):
+        with self.assertRaises(ValueError):
+            inf.normalizar_ajustes(CALCULADAS, None, {"tramos": tramos(l_total=1)}, permite_tramos=False)
+
+    def test_corte_pasado_ajusta_horas_generales_y_conserva_tramos(self):
+        anteriores = {"tramos": tramos(l_total=500)}
+        ajustes = inf.normalizar_ajustes(CALCULADAS, anteriores, {
+            "proyectos": {"totales": 50, "activos": 45},
+            "horas": {"totales": 950, "pendientes": 600, "ejecutables": 400},
+        }, permite_tramos=False)
+        self.assertEqual(ajustes["tramos"], anteriores["tramos"])
+        self.assertEqual(inf.aplicar_ajustes(CALCULADAS, ajustes)["horas"]["totales"], 950)
+
+    def test_todo_igual_a_lo_calculado_quita_los_ajustes(self):
+        ajustes = inf.normalizar_ajustes(CALCULADAS, None, {
+            "proyectos": {"totales": 50, "activos": 45},
+            "horas": {"totales": 1000, "pendientes": 600, "ejecutables": 400},
+        }, permite_tramos=False)
+        self.assertIsNone(ajustes)
+
+    def test_valores_no_validos(self):
+        for payload in (
+            {"proyectos": {"totales": 10, "activos": 11}},
+            {"proyectos": {"totales": -1, "activos": 0}},
+            {"proyectos": {"totales": 1.5, "activos": 0}},
+            {"horas": {"totales": "x", "pendientes": 0, "ejecutables": 0}},
+        ):
+            with self.assertRaises(ValueError, msg=payload):
+                inf.normalizar_ajustes(CALCULADAS, None, payload, permite_tramos=False)
+
+    def test_horas_ajustadas(self):
+        self.assertFalse(inf.horas_ajustadas(None))
+        self.assertFalse(inf.horas_ajustadas({"proyectos": {"totales": 1, "activos": 1}}))
+        self.assertTrue(inf.horas_ajustadas({"tramos": tramos()}))
+
+
 if __name__ == "__main__":
     unittest.main()

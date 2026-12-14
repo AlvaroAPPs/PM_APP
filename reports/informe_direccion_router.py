@@ -23,6 +23,8 @@ from reports.informe_direccion import (
     fetch_filter_options,
     fetch_import_options,
     get_corte,
+    guardar_ajustes,
+    hay_corte_direccion_posterior,
     list_cortes,
     recalcular_corte,
 )
@@ -63,6 +65,12 @@ class CorteCreateIn(BaseModel):
 
 class CorteUpdateIn(BaseModel):
     tipo: str
+
+
+class AjustesIn(BaseModel):
+    proyectos: dict | None = None
+    tramos: dict | None = None
+    horas: dict | None = None
 
 
 class NombreIn(BaseModel):
@@ -123,6 +131,7 @@ def _corte_out(corte: dict, filenames: dict[int, str]) -> dict:
         "horas": (metricas.get("horas") or {}).get("totales"),
         "equipos": corte["equipos"] or [],
         "importado_de": corte.get("importado_de"),
+        "ajustado": bool(corte.get("ajustes_manuales")),
     }
 
 
@@ -258,6 +267,47 @@ def informe_direccion_recalcular(corte_id: int):
                 recalcular_corte(cur, corte)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+        conn.commit()
+    return {"ok": True}
+
+
+def _ajustes_out(cur: psycopg.Cursor, corte: dict) -> dict:
+    keys = ("proyectos", "horas", "tramos")
+    return {
+        "calculadas": {k: corte["metricas_calculadas"].get(k) for k in keys},
+        "efectivas": {k: corte["metricas"].get(k) for k in keys},
+        "ajustes": corte["ajustes_manuales"],
+        "permite_tramos": not hay_corte_direccion_posterior(cur, corte),
+    }
+
+
+@router.get("/api/informe-direccion/cortes/{corte_id}/ajustes")
+def informe_direccion_ajustes(corte_id: int):
+    with psycopg.connect(DB_DSN) as conn:
+        with conn.cursor() as cur:
+            return _ajustes_out(cur, _corte_or_404(cur, corte_id))
+
+
+@router.put("/api/informe-direccion/cortes/{corte_id}/ajustes")
+def informe_direccion_guardar_ajustes(corte_id: int, payload: AjustesIn):
+    with psycopg.connect(DB_DSN) as conn:
+        with conn.cursor() as cur:
+            corte = _corte_or_404(cur, corte_id)
+            try:
+                guardar_ajustes(cur, corte, payload.model_dump())
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        conn.commit()
+    return {"ok": True}
+
+
+@router.delete("/api/informe-direccion/cortes/{corte_id}/ajustes")
+def informe_direccion_quitar_ajustes(corte_id: int):
+    with psycopg.connect(DB_DSN) as conn:
+        with conn.cursor() as cur:
+            _corte_or_404(cur, corte_id)
+            cur.execute("UPDATE informe_cortes SET ajustes_manuales = NULL, updated_at = now() WHERE id = %s",
+                        (corte_id,))
         conn.commit()
     return {"ok": True}
 
