@@ -906,7 +906,8 @@ async function init() {
     projectCodeEl.textContent = projectCode;
   }
   const params = new URLSearchParams(window.location.search);
-  const returnTo = params.get("return_to") || "/";
+  const fallback = projectCode ? `/estado-proyecto?q=${encodeURIComponent(projectCode)}` : "/";
+  const returnTo = window.Nav ? window.Nav.returnTo(fallback) : (params.get("return_to") || fallback);
   if (backLink && projectCode) {
     backLink.href = returnTo;
     backLink.addEventListener("click", (event) => {
@@ -915,7 +916,11 @@ async function init() {
     });
   }
   const statusLink = $("backToProjectStatus");
-  if (statusLink && projectCode) {
+  if (statusLink && projectCode && returnTo.startsWith(`/estado-proyecto?`) &&
+      new URLSearchParams(returnTo.split("?")[1]).get("q") === projectCode) {
+    // Venimos del propio Estado proyecto: volver a él en vez de apilar otro.
+    statusLink.href = returnTo;
+  } else if (statusLink && projectCode) {
     const statusParams = new URLSearchParams();
     statusParams.set("q", projectCode);
     statusParams.set("return_to", returnTo);

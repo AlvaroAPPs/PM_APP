@@ -76,10 +76,10 @@
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-      <a class="btn btn-outline-primary" href="/estado-proyecto">Estado proyecto</a>
+      <a class="btn btn-outline-primary" href="/estado-proyecto" data-nav-return>Estado proyecto</a>
       <a class="btn btn-outline-primary" href="/menu-personal">Menú personal</a>
-      <a class="btn btn-outline-primary" href="/tasks">Tasks</a>
-      <a class="btn btn-outline-primary" href="/calendar">Calendar</a>
+      <a class="btn btn-outline-primary" href="/tasks" data-nav-return>Tasks</a>
+      <a class="btn btn-outline-primary" href="/calendar" data-nav-return>Calendar</a>
       <a class="btn btn-outline-primary" href="/historicals">Históricos</a>
       <a class="btn btn-outline-primary" href="/importacion">Nuevos datos</a>
       <a class="btn btn-outline-primary" href="/informes">Informes</a>
@@ -237,7 +237,7 @@
                 <th class="text-end" style="width: 170px;">Acciones</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody data-nav-return-all>
               {% for row in results %}
               {% set row_style = row_styles[loop.index0] if loop.index0 < row_styles|length else None %}
               {% set indicator_status = row.get('_indicator_status') or 'orange' %}
@@ -317,6 +317,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/static/nav.js?v=1"></script>
   <script>
     document.querySelectorAll(".project-action-link").forEach((link) => {
       link.addEventListener("click", (event) => {

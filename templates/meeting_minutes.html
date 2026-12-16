@@ -10,7 +10,7 @@
   <body class="bg-light">
     <div class="container py-4">
       <div class="d-flex gap-2 mb-3">
-        <button class="btn btn-outline-secondary" type="button" onclick="history.back()">Volver</button>
+        <a class="btn btn-outline-secondary" href="/meeting-minutes/list" data-nav-back="/meeting-minutes/list">Volver</a>
         <a class="btn btn-outline-secondary" href="/">Menú principal</a>
       </div>
       <div class="d-flex justify-content-between align-items-center mb-3">
@@ -107,6 +107,7 @@
     <script>
       window.__MEETING_MINUTES_EXISTING__ = {{ existing_minutes|tojson if existing_minutes else 'null' }};
     </script>
-    <script src="/static/meeting_minutes.js"></script>
+    <script src="/static/nav.js?v=1"></script>
+    <script src="/static/meeting_minutes.js?v=2"></script>
   </body>
 </html>

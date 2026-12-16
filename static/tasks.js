@@ -147,7 +147,11 @@ function getActiveProjectFilterId() {
 }
 
 function buildProjectDetailLink(projectCode) {
-  const returnTo = `${window.location.pathname}${window.location.search}`;
+  // URL actual sin ?new=1 (si no, al volver se reabriría el modal) y con su
+  // propio return_to, para que "Volver" deshaga la cadena sin bucles.
+  const returnTo = window.Nav
+    ? window.Nav.currentForReturn()
+    : `${window.location.pathname}${window.location.search}`;
   const params = new URLSearchParams();
   params.set("q", projectCode || "");
   params.set("return_to", returnTo);
@@ -562,7 +566,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   $("newTaskModal")?.addEventListener("shown.bs.modal", ensureSubtasksInitialized);
   $("newTaskModal")?.addEventListener("hidden.bs.modal", resetTaskForm);
-  $("goBackBtn")?.addEventListener("click", () => window.history.back());
 
   const params = new URLSearchParams(window.location.search);
   if (params.get("new") === "1") {

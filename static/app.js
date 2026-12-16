@@ -281,14 +281,30 @@ function updateTaskCounterLinks() {
   const base = new URLSearchParams();
   base.set("project_id", String(currentProjectId));
   base.set("project_code", currentProjectCode);
-  taskLink.href = `/tasks?${base.toString()}&type=TASK`;
-  ppLink.href = `/tasks?${base.toString()}&type=PP`;
-  notesLink.href = `/calendar?notes=1&projectId=${encodeURIComponent(String(currentProjectId))}`;
+  taskLink.href = withReturnHere(`/tasks?${base.toString()}&type=TASK`);
+  ppLink.href = withReturnHere(`/tasks?${base.toString()}&type=PP`);
+  notesLink.href = withReturnHere(`/calendar?notes=1&projectId=${encodeURIComponent(String(currentProjectId))}`);
 }
 
 function getReturnToTarget() {
+  if (window.Nav) return window.Nav.returnTo("/");
   const params = new URLSearchParams(window.location.search);
   return params.get("return_to") || "/";
+}
+
+// Enlaza a otra página indicando que "Volver" debe regresar a este proyecto.
+function withReturnHere(url) {
+  return window.Nav ? window.Nav.withReturn(url) : url;
+}
+
+// Refleja el proyecto cargado en la URL (?q=) sin crear entrada de historial,
+// para que al volver desde Tareas/Notas/Gráficos se reabra el mismo proyecto.
+function syncProjectInUrl(code) {
+  if (!code) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("q") === code) return;
+  params.set("q", code);
+  window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
 }
 
 function configureTopBackButton() {
@@ -332,6 +348,7 @@ async function loadProject(code) {
   currentProjectId = s.project.id;
   currentProjectCode = s.project.project_code;
   currentProjectName = s.project.project_name;
+  syncProjectInUrl(currentProjectCode);
 
   // Header (cabecera)
   show("projectHeader");
@@ -738,7 +755,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const params = new URLSearchParams();
       params.set("project_id", String(currentProjectId));
       params.set("project_code", currentProjectCode);
-      window.location.href = `/tasks?${params.toString()}`;
+      window.location.href = withReturnHere(`/tasks?${params.toString()}`);
     });
   }
 
@@ -747,7 +764,7 @@ document.addEventListener("DOMContentLoaded", () => {
     notesLink.addEventListener("click", (event) => {
       if (!currentProjectId) return;
       event.preventDefault();
-      window.location.href = `/calendar?notes=1&projectId=${encodeURIComponent(String(currentProjectId))}`;
+      window.location.href = withReturnHere(`/calendar?notes=1&projectId=${encodeURIComponent(String(currentProjectId))}`);
     });
   }
 
@@ -762,7 +779,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (Number.isFinite(currentProjectTotalHours)) {
       params.set("totalHours", String(currentProjectTotalHours));
     }
-    params.set("return_to", getReturnToTarget());
+    params.set("return_to", window.Nav ? window.Nav.currentForReturn() : getReturnToTarget());
     window.location.href = `/projects/${encodeURIComponent(currentProjectCode)}/indicators?${params.toString()}`;
   }
 
@@ -781,7 +798,7 @@ document.addEventListener("DOMContentLoaded", () => {
       alert("Carga un proyecto antes de continuar.");
       return;
     }
-    window.location.href = `/projects/${encodeURIComponent(currentProjectCode)}/checklist`;
+    window.location.href = withReturnHere(`/projects/${encodeURIComponent(currentProjectCode)}/checklist`);
   }
 
   const btnOpenChecklist = $("btnOpenChecklist");
@@ -794,7 +811,7 @@ document.addEventListener("DOMContentLoaded", () => {
       alert("Carga un proyecto antes de continuar.");
       return;
     }
-    window.location.href = `/projects/${encodeURIComponent(currentProjectCode)}/planning`;
+    window.location.href = withReturnHere(`/projects/${encodeURIComponent(currentProjectCode)}/planning`);
   }
 
   const btnOpenGantt = $("btnOpenGantt");

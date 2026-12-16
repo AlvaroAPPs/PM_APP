@@ -41,8 +41,11 @@
             <a href="/estado-proyecto{% if project_code %}?q={{ project_code }}{% endif %}" class="btn btn-outline-secondary btn-sm" id="backToProjectStatus">
               <i class="bi bi-box-arrow-up-right me-1"></i> Estado proyecto
             </a>
-            <a href="/projects/{{ project_code | urlencode }}/checklist" class="btn btn-outline-secondary btn-sm">
+            <a href="/projects/{{ project_code | urlencode }}/checklist" class="btn btn-outline-secondary btn-sm" data-nav-return>
               <i class="bi bi-card-checklist me-1"></i> Checklist
+            </a>
+            <a href="/" class="btn btn-outline-secondary btn-sm">
+              <i class="bi bi-house me-1"></i> Menú principal
             </a>
           </div>
           <div class="muted">
@@ -272,7 +275,8 @@
   <script>
     window.PROJECT_CODE = "{{ project_code }}";
   </script>
-  <script src="/static/indicators.js?v=1"></script>
+  <script src="/static/nav.js?v=1"></script>
+  <script src="/static/indicators.js?v=2"></script>
   <script>
     (() => {
       const $ = (id) => document.getElementById(id);

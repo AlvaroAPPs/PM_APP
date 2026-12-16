@@ -64,11 +64,14 @@
     </div>
 
     <div class="d-flex flex-wrap gap-2 mb-3">
-      <a class="btn btn-outline-primary" href="/calendar">Calendario</a>
-      <a class="btn btn-outline-primary" href="/tasks">Tareas</a>
-      <a class="btn btn-outline-primary" href="/kanban">Kanban</a>
+      <a class="btn btn-outline-primary" href="/estado-proyecto" data-nav-return>Estado proyecto</a>
+      <a class="btn btn-outline-primary" href="/menu-personal">Menú personal</a>
+      <a class="btn btn-outline-primary" href="/calendar" data-nav-return>Calendario</a>
+      <a class="btn btn-outline-primary" href="/tasks" data-nav-return>Tareas</a>
+      <a class="btn btn-outline-primary" href="/kanban" data-nav-return>Kanban</a>
       <a class="btn btn-outline-primary" href="/consultas">Consultas</a>
-      <a class="btn btn-outline-primary" href="/meeting-minutes/list">Actas</a>
+      <a class="btn btn-outline-primary" href="/meeting-minutes/list" data-nav-return>Actas</a>
+      <a class="btn btn-outline-primary" href="/historicals">Históricos</a>
       <a class="btn btn-outline-primary" href="/importacion">Importación</a>
       <a class="btn btn-outline-primary" href="/informes">Informes</a>
       <a class="btn btn-outline-primary" href="/configuracion">Configuración</a>
@@ -151,7 +154,7 @@
                 {% endif %}
               </tr>
             </thead>
-            <tbody>
+            <tbody data-nav-return-all>
               {% for project in projects %}
               <tr class="project-row">
                 <td><span class="status-dot status-{{ project.indicator_status }}" aria-label="{{ project.indicator_status }}"></span></td>
@@ -211,5 +214,6 @@
     });
   </script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/static/nav.js?v=1"></script>
 </body>
 </html>

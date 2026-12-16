@@ -702,6 +702,8 @@ function navigateTask() {
     const params = new URLSearchParams();
     if (selectedNote.projectId) params.set("projectId", String(selectedNote.projectId));
     params.set("notes", "1");
+    const back = new URLSearchParams(window.location.search).get("return_to");
+    if (back && window.Nav && window.Nav.safePath(back)) params.set("return_to", back);
     window.location.href = `/calendar?${params.toString()}`;
     return;
   }
@@ -709,6 +711,7 @@ function navigateTask() {
   const params = new URLSearchParams();
   params.set("project_id", String(selectedTask.project_id));
   params.set("project_code", selectedTask.project_code || "");
+  if (window.Nav) params.set("return_to", window.Nav.currentForReturn());
   window.location.href = `/tasks?${params.toString()}`;
 }
 
@@ -717,7 +720,7 @@ function goProject() {
   if (!projectCode) return;
   const params = new URLSearchParams();
   params.set("q", projectCode);
-  params.set("return_to", window.location.pathname);
+  params.set("return_to", window.Nav ? window.Nav.currentForReturn() : window.location.pathname);
   window.location.href = `/estado-proyecto?${params.toString()}`;
 }
 

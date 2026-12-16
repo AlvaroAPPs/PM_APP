@@ -46,7 +46,7 @@
         coincide{{ 'n' if conflictos != 1 else '' }} con las de otra persona y está{{ 'n' if conflictos != 1 else '' }}
         pendiente{{ 's' if conflictos != 1 else '' }} de validar. Mientras tanto el informe usa tus valores.
       </div>
-      <a href="/historicals#conflictos" class="btn btn-sm btn-warning">Revisar</a>
+      <a href="/historicals#conflictos" data-nav-return class="btn btn-sm btn-warning">Revisar</a>
     </div>
     {% endif %}
 
@@ -315,9 +315,10 @@
           <div>Cortes que ya tenías (no se tocan): ${saltados.length ? saltados.join(', ') : 'ninguno'}</div>
           <div>Nombres cortos añadidos: ${data.nombres_anadidos}</div>
           <div class="mt-1">Decisiones de horas: ${decisiones.length ? `<ul class="mb-1">${decisiones.join('')}</ul>` : 'sin cambios'}</div>
-          ${data.conflictos_pendientes ? `<div class="text-warning fw-semibold">Tienes ${data.conflictos_pendientes} conflicto(s) pendiente(s): <a href="/historicals#conflictos">revisar en Históricos</a>.</div>` : ''}
+          ${data.conflictos_pendientes ? `<div class="text-warning fw-semibold">Tienes ${data.conflictos_pendientes} conflicto(s) pendiente(s): <a href="/historicals#conflictos" data-nav-return>revisar en Históricos</a>.</div>` : ''}
           <button class="btn btn-sm btn-outline-secondary mt-2" onclick="location.reload()">Actualizar la lista de cortes</button>
         </div>`;
+        window.Nav?.wire(box);
       } catch (err) {
         box.innerHTML = `<div class="text-danger">${esc(err.message)}</div>`;
       } finally {
@@ -499,5 +500,6 @@
       });
     });
   </script>
+  <script src="/static/nav.js?v=1"></script>
 </body>
 </html>

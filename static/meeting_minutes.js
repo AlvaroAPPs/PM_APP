@@ -302,7 +302,7 @@ async function saveMinutes() {
     alert(`${t.saveError}${detail}`);
     return;
   }
-  window.location.href = "/meeting-minutes/list";
+  window.location.href = window.Nav ? window.Nav.returnTo("/meeting-minutes/list") : "/meeting-minutes/list";
 }
 
 function filenameFromContentDisposition(value) {
