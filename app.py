@@ -35,12 +35,15 @@ from reports.informe_objetivos import ensure_objetivos_storage
 from reports.informe_direccion_router import router as informe_direccion_router
 from planning.router import router as planning_router
 from planning.storage import ensure_project_gantt_storage, sync_checklist_milestone
+from project_sheet.router import router as project_sheet_router
+from project_sheet.storage import ensure_project_sheet_storage
 
 app = FastAPI()
 app.include_router(meeting_minutes_router)
 app.include_router(reports_router)
 app.include_router(informe_direccion_router)
 app.include_router(planning_router)
+app.include_router(project_sheet_router)
 
 # Static + templates
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -61,6 +64,7 @@ def startup_init() -> None:
             ensure_project_checklist_storage(cur)
             ensure_project_gantt_storage(cur)
             ensure_meeting_minutes_storage(cur)
+            ensure_project_sheet_storage(cur)
             ensure_all_orders_snapshot_storage(cur)
             ensure_closed_hours_review_storage(cur)
             ensure_general_internal_project(cur)

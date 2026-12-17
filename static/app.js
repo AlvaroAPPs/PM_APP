@@ -172,6 +172,8 @@ function setActionsEnabled(isEnabled) {
   if (actChecklist) actChecklist.disabled = !isEnabled;
   if (btnOpenGantt) btnOpenGantt.disabled = !isEnabled;
   if (actGantt) actGantt.disabled = !isEnabled;
+  const btnOpenSheet = $("btnOpenSheet");
+  if (btnOpenSheet) btnOpenSheet.disabled = !isEnabled;
   if (reportFormat) reportFormat.disabled = !isEnabled;
 }
 
@@ -816,6 +818,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const btnOpenGantt = $("btnOpenGantt");
   if (btnOpenGantt) btnOpenGantt.addEventListener("click", openProjectGantt);
+
+  const btnOpenSheet = $("btnOpenSheet");
+  if (btnOpenSheet) {
+    btnOpenSheet.addEventListener("click", () => {
+      if (!currentProjectCode) {
+        alert("Carga un proyecto antes de continuar.");
+        return;
+      }
+      window.location.href = withReturnHere(`/projects/${encodeURIComponent(currentProjectCode)}/ficha`);
+    });
+  }
   const actGantt = $("actGantt");
   if (actGantt) actGantt.addEventListener("click", openProjectGantt);
 
