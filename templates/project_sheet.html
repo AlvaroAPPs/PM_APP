@@ -13,6 +13,9 @@
     .kpi-value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
     .kpi-sub { font-size: .8rem; color: #6b6a62; }
     .kpi-sub b { color: #201f1c; font-weight: 600; }
+    .role-bar { height: 6px; background: #eceae3; border-radius: 999px; overflow: hidden; margin: 6px 0 4px; }
+    .role-bar > span { display: block; height: 100%; background: #1f3a5f; }
+    .role-bar > span.over { background: #b3392f; }
     .related-links .btn { font-size: .85rem; }
     .related-links .count { font-size: .7rem; background: #e9edf2; color: #1f3a5f; border-radius: 999px; padding: 0 6px; margin-left: 4px; }
 
@@ -81,6 +84,9 @@
       <div class="card-body py-2 d-flex flex-wrap gap-2 related-links" id="relatedLinks"></div>
     </div>
 
+    <!-- Horas por rol (mismo calculo que Estado proyecto) -->
+    <div class="row g-3 mb-3" id="roleCards"></div>
+
     <!-- Indicadores -->
     <div class="row g-3 mb-3" id="kpis">
       <div class="col-sm-6 col-xl-3">
@@ -88,7 +94,7 @@
           <div class="kpi-label">Horas vendidas</div>
           <div class="kpi-value" id="kpiSoldTotal">—</div>
           <div class="kpi-sub">Normales (N) <b id="kpiSoldN">—</b> · Festivas (E) <b id="kpiSoldE">—</b></div>
-          <div class="kpi-sub">Desarrollos <b id="kpiDev">—</b></div>
+          <div class="kpi-sub">Desarrollo <b id="kpiDev">—</b> · Hypercare <b id="kpiHypercare">—</b></div>
         </div></div>
       </div>
       <div class="col-sm-6 col-xl-3">
@@ -137,9 +143,10 @@
               <label class="form-label fw-semibold mb-1">Comentario general del alcance</label>
               <textarea class="form-control section-comment" data-comment="SCOPE" rows="2" placeholder="Resumen del alcance vendido, supuestos, exclusiones…"></textarea>
             </div>
-            <h5 class="fw-bold mt-4">Desarrollos</h5>
+            <h5 class="fw-bold mt-4">Horas proyecto</h5>
+            <div class="hint mb-1">Tipo <b>Desarrollo</b> suma en «Desarrollo» y tipo <b>PEM</b> en «Hypercare» del resumen de horas vendidas.</div>
             <div id="gridDEV"></div>
-            <textarea class="form-control section-comment mt-2" data-comment="DEV" rows="1" placeholder="Comentarios de desarrollos"></textarea>
+            <textarea class="form-control section-comment mt-2" data-comment="DEV" rows="1" placeholder="Comentarios de horas proyecto"></textarea>
             <h5 class="fw-bold mt-4">Licencias y módulos</h5>
             <div id="gridLICENSE"></div>
             <textarea class="form-control section-comment mt-2" data-comment="LICENSE" rows="1" placeholder="Comentarios de licencias y módulos"></textarea>
@@ -179,6 +186,6 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/static/nav.js?v=1"></script>
   <script>window.PROJECT_CODE = {{ project_code|tojson }};</script>
-  <script src="/static/project_sheet.js?v=1"></script>
+  <script src="/static/project_sheet.js?v=3"></script>
 </body>
 </html>

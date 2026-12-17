@@ -54,26 +54,48 @@ class SummaryTests(unittest.TestCase):
         self.assertNotIn("días pendiente", texts)  # 16 dias < 30
 
     def test_warnings_are_informative(self):
-        scope = [{"kind": "DEV", "quantity": 900}, {"kind": "LICENSE", "quantity": 5000}]
+        scope = [
+            {"kind": "DEV", "hours_n": 700, "hours_e": 60, "work_type": "DESARROLLO"},
+            {"kind": "DEV", "hours_n": 200, "hours_e": 0, "work_type": "PEM"},
+            {"kind": "LICENSE", "quantity": 5000},
+        ]
         oos = [
             {"seq": 1, "status": "ACEPTADO", "hours": 8, "order_number": ""},
             {"seq": 2, "status": "PENDIENTE", "hours": None, "status_changed_on": "2026-10-01"},
         ]
         summary = compute_summary(LATEST, scope, oos, [{"seq": 1, "title": "Sin dueño", "hours": 100}], today=date(2026, 12, 17))
         texts = [w["text"] for w in summary["warnings"]]
-        self.assertTrue(any("superan las horas vendidas" in t for t in texts))
+        self.assertTrue(any("normales (N) suman 900 h y superan las vendidas (800 h)" in t for t in texts))
+        self.assertTrue(any("festivas (E) suman 60 h y superan las vendidas (40 h)" in t for t in texts))
         self.assertTrue(any("FA-01 está aceptado pero no tiene Nº de orden" in t for t in texts))
         self.assertTrue(any("FA-02 lleva 77 días pendiente" in t for t in texts))
         self.assertTrue(any("FA-02 no tiene horas" in t for t in texts))
         self.assertTrue(any("DV-01 no tiene responsable" in t for t in texts))
         self.assertFalse(any("sin justificar" in t for t in texts))
-        # Licencias no cuentan como horas de desarrollo
-        self.assertEqual(summary["development_hours"], 900)
+        # Desarrollo = lineas tipo Desarrollo (N+E); Hypercare = lineas PEM; licencias no cuentan
+        self.assertEqual(summary["development_hours"], 760)
+        self.assertEqual(summary["hypercare_hours"], 200)
+        self.assertEqual(summary["project_hours"], {"normal": 900, "holiday": 60, "total": 960})
 
     def test_real_deviation_falls_back_to_real_minus_theoretical(self):
         summary = compute_summary({"real_hours": 120, "horas_teoricas": 100}, [], [], [])
         self.assertEqual(summary["real_deviation_hours"], 20)
         self.assertEqual(compute_summary({}, [], [], [])["real_deviation_hours"], None)
+
+
+class RoleHoursTests(unittest.TestCase):
+    def test_role_hours_match_project_status_calculation(self):
+        from project_sheet.router import role_hours
+
+        latest = {"ordered_total": 1000, "real_hours": 300, "dist_pm": 20, "dist_c": 50, "dist_e": 30,
+                  "progress_pm": 40, "progress_c": 30, "progress_e": 20, "progress_w": 29}
+        roles = role_hours(latest)
+        self.assertEqual([r["label"] for r in roles], ["PM", "Consultoría", "Tech"])
+        self.assertEqual([r["assigned"] for r in roles], [200, 500, 300])
+        self.assertAlmostEqual(sum(r["consumed"] for r in roles), 300)
+        self.assertEqual(roles[1]["progress"], 30)
+        self.assertEqual(roles[0]["remaining"], round(200 - roles[0]["consumed"], 2))
+        self.assertEqual(role_hours(None), [])
 
 
 class CleanValueTests(unittest.TestCase):
@@ -122,10 +144,11 @@ class DocxTests(unittest.TestCase):
     def test_docx_is_valid_and_contains_all_sections(self):
         data = {
             "project": {"project_code": "2611002428", "project_name": "Almacén Norte & Cía", "client": "ACME", "order_phase": "Design"},
-            "summary": compute_summary(LATEST, [{"kind": "DEV", "quantity": 40}], [], []),
+            "summary": compute_summary(LATEST, [{"kind": "DEV", "hours_n": 40, "hours_e": 8, "work_type": "PEM"}], [], []),
+            "roles": [{"label": "Consultoría", "assigned": 400, "assigned_pct": 50, "consumed": 120, "remaining": 280, "progress": 30, "deviation_pct": -5}],
             "comments": {"SCOPE": "Incluye <todo>", "DEV": "", "LOG": "Nota final"},
             "scope": [
-                {"kind": "DEV", "name": "Interfaz ERP", "quantity": 40, "comment": "línea 1\nlínea 2"},
+                {"kind": "DEV", "name": "Interfaz ERP", "hours_n": 40, "hours_e": 8, "work_type": "PEM", "comment": "línea 1\nlínea 2"},
                 {"kind": "LICENSE", "name": "", "quantity": None, "comment": ""},  # fila vacía: se omite
                 {"kind": "HARDWARE", "name": "Terminal RF", "quantity": 12, "comment": ""},
             ],
@@ -145,7 +168,8 @@ class DocxTests(unittest.TestCase):
         minidom.parseString(header)
         for text in ("1. Alcance", "2. Fuera de alcance", "3. Desviaciones", "4. Bitácora", "Interfaz ERP",
                      "Terminal RF", "FA-01", "OR-9", "DV-01", "(→ FA-01)", "Incluye &lt;todo&gt;", "Almacén Norte &amp; Cía",
-                     "Vendidas festivas (E)", "Total desarrollos"):
+                     "Vendidas festivas (E)", "Horas proyecto", "Total horas proyecto", "Hypercare (PEM)",
+                     "Horas por rol", "Consultoría", "PEM / Desarrollo"):
             self.assertIn(text, document + header)
         # Bitácora en orden cronológico
         self.assertLess(document.index("Primera"), document.index("Segunda"))

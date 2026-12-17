@@ -18,7 +18,9 @@ from datetime import date
 
 import psycopg
 
-SCOPE_KINDS = ("DEV", "LICENSE", "HARDWARE")
+SCOPE_KINDS = ("DEV", "LICENSE", "HARDWARE")  # DEV = "Horas proyecto"
+# Tipo de las lineas de Horas proyecto: Desarrollo suma en "Desarrollo" y PEM en "Hypercare".
+WORK_TYPES = ("DESARROLLO", "PEM")
 OOS_STATUSES = ("VALORANDO", "PENDIENTE", "ACEPTADO", "RECHAZADO")
 DEVIATION_CAUSES = ("CLIENTE", "MECALUX", "TERCEROS")
 LOG_TYPES = ("HECHO", "DECISION", "RIESGO", "CAMBIO")
@@ -43,7 +45,15 @@ class Collection:
 COLLECTIONS: dict[str, Collection] = {
     "scope": Collection(
         table="project_sheet_scope_lines",
-        fields={"kind": "choice:" + ",".join(SCOPE_KINDS), "name": "text", "quantity": "number", "comment": "text"},
+        fields={
+            "kind": "choice:" + ",".join(SCOPE_KINDS),
+            "name": "text",
+            "quantity": "number",  # licencias y hardware
+            "hours_n": "number",  # horas proyecto: normales
+            "hours_e": "number",  # horas proyecto: festivas
+            "work_type": "choice:" + ",".join(WORK_TYPES),
+            "comment": "text",
+        },
         order_by="kind, position, id",
     ),
     "oos": Collection(
@@ -104,6 +114,15 @@ def ensure_project_sheet_storage(cur: psycopg.Cursor) -> None:
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS idx_sheet_scope_project ON project_sheet_scope_lines (project_id, kind, position);
+        ALTER TABLE project_sheet_scope_lines
+            ADD COLUMN IF NOT EXISTS hours_n NUMERIC,
+            ADD COLUMN IF NOT EXISTS hours_e NUMERIC,
+            ADD COLUMN IF NOT EXISTS work_type TEXT NOT NULL DEFAULT 'DESARROLLO'
+                CHECK (work_type IN ('DESARROLLO', 'PEM'));
+        -- Las lineas creadas antes de separar N/E guardaban las horas en quantity.
+        UPDATE project_sheet_scope_lines
+        SET hours_n = quantity, quantity = NULL
+        WHERE kind = 'DEV' AND hours_n IS NULL AND quantity IS NOT NULL;
 
         CREATE TABLE IF NOT EXISTS project_sheet_out_of_scope (
             id BIGSERIAL PRIMARY KEY,
@@ -215,7 +234,15 @@ def compute_summary(latest: dict | None, scope: list[dict], oos: list[dict], dev
     today = today or date.today()
     sold = compute_sold_hours(latest)
 
-    dev_hours = sum(_num(r.get("quantity")) for r in scope if r.get("kind") == "DEV")
+    project_lines = [r for r in scope if r.get("kind") == "DEV"]
+    project_n = sum(_num(r.get("hours_n")) for r in project_lines)
+    project_e = sum(_num(r.get("hours_e")) for r in project_lines)
+    by_type = {work_type: 0.0 for work_type in WORK_TYPES}
+    for row in project_lines:
+        by_type[row.get("work_type") or "DESARROLLO"] += _num(row.get("hours_n")) + _num(row.get("hours_e"))
+    dev_hours = by_type["DESARROLLO"]
+    hypercare_hours = by_type["PEM"]
+    project_hours = project_n + project_e
     oos_hours = {status: 0.0 for status in OOS_STATUSES}
     oos_count = {status: 0 for status in OOS_STATUSES}
     for row in oos:
@@ -239,12 +266,16 @@ def compute_summary(latest: dict | None, scope: list[dict], oos: list[dict], dev
     def warn(level: str, section: str, text: str) -> None:
         warnings.append({"level": level, "section": section, "text": text})
 
-    if sold["total"] and dev_hours > sold["total"]:
-        warn(
-            "warning",
-            "scope",
-            f"Los desarrollos suman {dev_hours:g} h y superan las horas vendidas ({sold['total']:g} h).",
-        )
+    for label, planned, sold_value in (
+        ("normales (N)", project_n, sold["normal"]),
+        ("festivas (E)", project_e, sold["holiday"]),
+    ):
+        if sold_value is not None and planned > sold_value + 0.01:
+            warn(
+                "warning",
+                "scope",
+                f"Las horas proyecto {label} suman {planned:g} h y superan las vendidas ({sold_value:g} h).",
+            )
     for row in oos:
         code = sheet_code("FA", row.get("seq"))
         if row.get("status") == "ACEPTADO" and not str(row.get("order_number") or "").strip():
@@ -283,6 +314,8 @@ def compute_summary(latest: dict | None, scope: list[dict], oos: list[dict], dev
         "progress": _opt_num((latest or {}).get("progress_w")),
         "deviation_pct": _opt_num((latest or {}).get("desviacion_pct")),
         "development_hours": dev_hours,
+        "hypercare_hours": hypercare_hours,
+        "project_hours": {"normal": project_n, "holiday": project_e, "total": project_hours},
         "oos_hours": oos_hours,
         "oos_count": oos_count,
         "oos_open_hours": oos_open_hours,

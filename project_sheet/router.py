@@ -70,6 +70,34 @@ def _fetch_latest_snapshot(cur: psycopg.Cursor, project_id: int) -> dict | None:
     return dict(zip([d[0] for d in cur.description], row))
 
 
+ROLE_LABELS = (("pm", "PM"), ("consultant", "Consultoría"), ("technician", "Tech"))
+
+
+def role_hours(latest: dict | None) -> list[dict]:
+    """Horas por rol con el mismo calculo que la pantalla Estado proyecto
+    (asignadas segun distribucion, consumidas, avance y desviacion OTS)."""
+    if not latest:
+        return []
+    # Import diferido: app.py importa este router al arrancar.
+    from app import project_status_progress_values, project_status_role_values
+
+    assigned, consumed, deviation, percentage = project_status_role_values(latest)
+    progress = project_status_progress_values(latest)
+    return [
+        {
+            "role": role,
+            "label": label,
+            "assigned": round(float(assigned.get(role) or 0.0), 2),
+            "assigned_pct": round(float(percentage.get(role) or 0.0), 2),
+            "consumed": round(float(consumed.get(role) or 0.0), 2),
+            "remaining": round(float(assigned.get(role) or 0.0) - float(consumed.get(role) or 0.0), 2),
+            "progress": progress.get(role),
+            "deviation_pct": deviation.get(role),
+        }
+        for role, label in ROLE_LABELS
+    ]
+
+
 def _select_rows(cur: psycopg.Cursor, collection_key: str, project_id: int) -> list[dict]:
     col = COLLECTIONS[collection_key]
     cur.execute(f"SELECT * FROM {col.table} WHERE project_id = %s ORDER BY {col.order_by}", (project_id,))
@@ -224,6 +252,7 @@ def get_project_sheet(project_code: str):
             ),
         },
         "summary": summary,
+        "roles": role_hours(latest) if latest else [],
         "related": related,
         "comments": comments,
         **collections,

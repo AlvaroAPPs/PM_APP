@@ -12,6 +12,7 @@
     ["RECHAZADO", "Rechazado"],
   ];
   const CAUSES = [["", "—"], ["CLIENTE", "Cliente"], ["MECALUX", "Mecalux"], ["TERCEROS", "Terceros"]];
+  const WORK_TYPES = [["DESARROLLO", "Desarrollo"], ["PEM", "PEM"]];
   const LOG_TYPES = [["HECHO", "Hecho"], ["DECISION", "Decisión"], ["RIESGO", "Riesgo"], ["CAMBIO", "Cambio"]];
 
   let state = null;
@@ -299,6 +300,7 @@
     $("kpiSoldN").textContent = fmtH(sold.normal);
     $("kpiSoldE").textContent = fmtH(sold.holiday);
     $("kpiDev").textContent = `${fmtH(summary.development_hours)} h`;
+    $("kpiHypercare").textContent = `${fmtH(summary.hypercare_hours)} h`;
     $("kpiReal").textContent = `${fmtH(summary.real_hours)} h`;
     $("kpiProgress").textContent = summary.progress !== null && summary.progress !== undefined ? `${fmtH(summary.progress)} %` : "";
     $("kpiTheoretical").textContent = fmtH(summary.theoretical_hours);
@@ -333,6 +335,38 @@
       li.textContent = w.text;
       if (w.level === "info") li.classList.add("text-body-secondary");
       list.appendChild(li);
+    });
+  }
+
+  function renderRoles(roles) {
+    const box = $("roleCards");
+    box.innerHTML = "";
+    box.classList.toggle("d-none", !roles || !roles.length);
+    (roles || []).forEach((r) => {
+      const pctConsumed = r.assigned ? Math.min(100, (r.consumed / r.assigned) * 100) : 0;
+      const over = r.consumed > r.assigned;
+      const devClass = r.deviation_pct < 0 ? "text-danger" : "";
+      const col = document.createElement("div");
+      col.className = "col-md-4";
+      col.innerHTML = `
+        <div class="card shadow-soft h-100"><div class="card-body">
+          <div class="kpi-label"></div>
+          <div class="kpi-value"><span class="consumed"></span> <small class="fs-6 text-muted">/ <span class="assigned"></span> h</small></div>
+          <div class="role-bar"><span class="${over ? "over" : ""}" style="width:${pctConsumed.toFixed(1)}%"></span></div>
+          <div class="kpi-sub">Asignadas <b class="assigned2"></b> (<span class="pct"></span>) · Restantes <b class="remaining"></b></div>
+          <div class="kpi-sub">Avance <b class="r-prog"></b> · Desviación <b class="r-dev ${devClass}"></b></div>
+        </div></div>`;
+      col.querySelector(".kpi-label").textContent = `Horas ${r.label}`;
+      col.querySelector(".consumed").textContent = fmtH(r.consumed);
+      col.querySelector(".assigned").textContent = fmtH(r.assigned);
+      col.querySelector(".assigned2").textContent = `${fmtH(r.assigned)} h`;
+      col.querySelector(".pct").textContent = `${fmtH(r.assigned_pct)} %`;
+      const remaining = col.querySelector(".remaining");
+      remaining.textContent = `${fmtH(r.remaining)} h`;
+      if (r.remaining < 0) remaining.classList.add("text-danger");
+      col.querySelector(".r-prog").textContent = r.progress === null || r.progress === undefined ? "—" : `${fmtH(r.progress)} %`;
+      col.querySelector(".r-dev").textContent = r.deviation_pct === null || r.deviation_pct === undefined ? "—" : `${fmtH(r.deviation_pct, 2)} %`;
+      box.appendChild(col);
     });
   }
 
@@ -417,21 +451,47 @@
   };
 
   function buildGrids() {
-    ["DEV", "LICENSE", "HARDWARE"].forEach((kind) => {
-      const isDev = kind === "DEV";
+    grids.DEV = makeGrid({
+      key: "scope",
+      collection: "scope",
+      container: "gridDEV",
+      getRows: () => state.scopeByKind.DEV,
+      newRow: () => ({ kind: "DEV", work_type: "DESARROLLO" }),
+      addLabel: "Añadir línea de horas proyecto",
+      columns: [
+        { field: "name", label: "Nombre", type: "text", width: "30%", placeholder: "Concepto" },
+        { field: "hours_n", label: "N", type: "number", width: "95px" },
+        { field: "hours_e", label: "E", type: "number", width: "95px" },
+        { field: "work_type", label: "PEM / Desarrollo", type: "select", options: WORK_TYPES, width: "150px" },
+        { field: "comment", label: "Comentarios", type: "textarea" },
+      ],
+      footer: (col, index, rows) => {
+        if (index === 0) return "Total horas proyecto";
+        if (col.field === "hours_n" || col.field === "hours_e") {
+          return fmtH(rows.reduce((acc, r) => acc + (Number(r[col.field]) || 0), 0));
+        }
+        if (col.field === "work_type") {
+          return `${fmtH(rows.reduce((acc, r) => acc + (Number(r.hours_n) || 0) + (Number(r.hours_e) || 0), 0))} h`;
+        }
+        return undefined;
+      },
+    });
+
+    ["LICENSE", "HARDWARE"].forEach((kind) => {
+      const isDev = false;
       grids[kind] = makeGrid({
         key: "scope",
         collection: "scope",
         container: `grid${kind}`,
         getRows: () => state.scopeByKind[kind],
         newRow: () => ({ kind }),
-        addLabel: isDev ? "Añadir desarrollo" : kind === "LICENSE" ? "Añadir licencia / módulo" : "Añadir hardware",
+        addLabel: kind === "LICENSE" ? "Añadir licencia / módulo" : "Añadir hardware",
         columns: [
-          { field: "name", label: "Nombre", type: "text", width: "35%", placeholder: isDev ? "Desarrollo" : "Nombre" },
-          { field: "quantity", label: isDev ? "Horas" : "Cantidad", type: "number", width: "110px" },
+          { field: "name", label: "Nombre", type: "text", width: "35%", placeholder: "Nombre" },
+          { field: "quantity", label: "Cantidad", type: "number", width: "110px" },
           { field: "comment", label: "Comentarios", type: "textarea" },
         ],
-        footer: isDev ? sumFooter("Total desarrollos", "quantity") : null,
+        footer: isDev ? sumFooter("Total", "quantity") : null,
       });
     });
 
@@ -562,6 +622,7 @@
     ingest(data);
     applySummary(data.summary);
     renderHeader(data.project, data.related);
+    renderRoles(data.roles);
     Object.values(grids).forEach((g) => g.render());
     onCollectionChanged();
     if (!readonly) loadMinutesMenu();
@@ -573,6 +634,7 @@
       ingest(data);
       applySummary(data.summary);
       renderHeader(data.project, data.related);
+      renderRoles(data.roles);
       buildGrids();
       Object.values(grids).forEach((g) => g.render());
       onCollectionChanged();
