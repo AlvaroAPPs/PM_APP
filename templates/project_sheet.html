@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ficha de proyecto {{ project_code }}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    .card { border: 1px solid #e7e9f0; border-radius: 16px; }
+    .shadow-soft { box-shadow: 0 10px 30px rgba(16,24,40,.06); }
+    .kpi-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b6a62; font-weight: 600; }
+    .kpi-value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+    .kpi-sub { font-size: .8rem; color: #6b6a62; }
+    .kpi-sub b { color: #201f1c; font-weight: 600; }
+    .role-bar { height: 6px; background: #eceae3; border-radius: 999px; overflow: hidden; margin: 6px 0 4px; }
+    .role-bar > span { display: block; height: 100%; background: #1f3a5f; }
+    .role-bar > span.over { background: #b3392f; }
+    .related-links .btn { font-size: .85rem; }
+    .related-links .count { font-size: .7rem; background: #e9edf2; color: #1f3a5f; border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+
+    .sheet-grid { width: 100%; border-collapse: separate; border-spacing: 0; }
+    .sheet-grid th { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: #6b6a62; font-weight: 600; padding: 6px 6px; border-bottom: 1px solid #e3e2dc; white-space: nowrap; }
+    .sheet-grid td { padding: 2px 2px; border-bottom: 1px solid #f0efea; vertical-align: top; }
+    .sheet-grid tr:hover td { background: #fafaf7; }
+    .sheet-grid .cell { width: 100%; border: 1px solid #eceae3; background: #fcfcfa; border-radius: 6px; padding: 5px 6px; font-size: .9rem; color: inherit; resize: none; overflow: hidden; }
+    .sheet-grid .cell:hover { border-color: #d3d2ca; background: #fff; }
+    .readonly .sheet-grid .cell { border-color: transparent; background: transparent; }
+    .sheet-grid .cell:focus { outline: none; border-color: #1f3a5f; background: #fff; box-shadow: 0 0 0 2px rgba(31,58,95,.12); }
+    .sheet-grid .cell[disabled] { color: inherit; opacity: 1; }
+    .sheet-grid select.cell { appearance: auto; }
+    .sheet-grid input[type=number].cell { text-align: right; }
+    .sheet-grid .code { font-weight: 600; color: #1f3a5f; font-size: .85rem; padding: 7px 6px; white-space: nowrap; }
+    .sheet-grid .row-actions { width: 36px; text-align: center; }
+    .sheet-grid .row-actions button { opacity: 0; transition: opacity .1s; }
+    .sheet-grid tr:hover .row-actions button, .sheet-grid tr:focus-within .row-actions button { opacity: 1; }
+    .sheet-grid tfoot td { font-weight: 600; border-bottom: 0; padding: 6px; font-size: .85rem; }
+    .sheet-grid tr.saving td { background: #f4f7fb; }
+    .sheet-grid tr.error td { background: #fde8e6; }
+    .add-row-btn { border: 1px dashed #c9cbd3; background: transparent; border-radius: 8px; padding: 6px 10px; font-size: .85rem; color: #6b7280; width: 100%; text-align: left; margin-top: 6px; }
+    .add-row-btn:hover { background: #fff; color: #1f3a5f; border-color: #1f3a5f; }
+    .status-pill { font-size: .72rem; border-radius: 999px; padding: 1px 8px; }
+    .st-VALORANDO { background: #eef0f4; } .st-PENDIENTE { background: #fff4e0; } .st-ACEPTADO { background: #e3f4ea; } .st-RECHAZADO { background: #fde8e6; }
+    select.cell.st-VALORANDO, select.cell.st-PENDIENTE, select.cell.st-ACEPTADO, select.cell.st-RECHAZADO { font-weight: 600; font-size: .8rem; }
+    .section-comment { font-size: .9rem; }
+    .save-state { font-size: .8rem; color: #6b6a62; min-width: 110px; text-align: right; }
+    .warn-list li { margin-bottom: 2px; }
+    .nav-tabs .badge { font-size: .7rem; }
+    .hint { font-size: .78rem; color: #9ca3af; }
+    .readonly .add-row-btn, .readonly .row-actions, .readonly .write-only { display: none !important; }
+  </style>
+  <link rel="stylesheet" href="/static/theme.css">
+</head>
+<body>
+  <div class="container-fluid py-4 px-3 px-lg-4" id="sheetRoot">
+
+    <!-- Cabecera -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+      <div class="d-flex align-items-start gap-2">
+        <a href="/" data-nav-back="/" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Volver</a>
+        <a href="/" class="btn btn-outline-secondary" title="Menú principal"><i class="bi bi-house"></i></a>
+        <div>
+          <h1 class="fw-bold mb-0">Ficha de proyecto</h1>
+          <div class="text-muted">
+            <span class="fw-semibold" id="projectCode">{{ project_code }}</span>
+            <span id="projectName"></span>
+          </div>
+          <div class="d-flex flex-wrap gap-1 mt-1" id="projectBadges"></div>
+        </div>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span id="saveState" class="save-state"></span>
+        <a id="exportWord" href="/projects/{{ project_code|urlencode }}/ficha.docx" class="btn btn-dark"><i class="bi bi-file-earmark-word me-1"></i>Exportar Word</a>
+      </div>
+    </div>
+
+    <div id="historicalBanner" class="alert alert-secondary d-none">
+      <i class="bi bi-archive me-1"></i>Este proyecto está en históricos: la ficha se muestra en solo lectura y se puede seguir exportando.
+    </div>
+    <div id="loadError" class="alert alert-danger d-none"></div>
+
+    <!-- Accesos a todo lo del proyecto -->
+    <div class="card shadow-soft mb-3">
+      <div class="card-body py-2 d-flex flex-wrap gap-2 related-links" id="relatedLinks"></div>
+    </div>
+
+    <!-- Horas por rol (mismo calculo que Estado proyecto) -->
+    <div class="row g-3 mb-3" id="roleCards"></div>
+
+    <!-- Indicadores -->
+    <div class="row g-3 mb-3" id="kpis">
+      <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-soft h-100"><div class="card-body">
+          <div class="kpi-label">Horas vendidas</div>
+          <div class="kpi-value" id="kpiSoldTotal">—</div>
+          <div class="kpi-sub">Normales (N) <b id="kpiSoldN">—</b> · Festivas (E) <b id="kpiSoldE">—</b></div>
+          <div class="kpi-sub">Desarrollo <b id="kpiDev">—</b> · Hypercare <b id="kpiHypercare">—</b></div>
+        </div></div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-soft h-100"><div class="card-body">
+          <div class="kpi-label">Horas reales · avance</div>
+          <div class="kpi-value"><span id="kpiReal">—</span> <small class="fs-6 text-muted" id="kpiProgress"></small></div>
+          <div class="kpi-sub">Teóricas <b id="kpiTheoretical">—</b> · Datos ALL <b id="kpiSnapshot">—</b></div>
+        </div></div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-soft h-100"><div class="card-body">
+          <div class="kpi-label">Fuera de alcance</div>
+          <div class="kpi-value"><span id="kpiOosAccepted">—</span> <small class="fs-6 text-muted">h aceptadas</small></div>
+          <div class="kpi-sub">En curso <b id="kpiOosOpen">—</b> · Rechazadas <b id="kpiOosRejected">—</b></div>
+          <div class="kpi-sub" id="kpiOosCount"></div>
+        </div></div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-soft h-100"><div class="card-body">
+          <div class="kpi-label">Horas desviadas</div>
+          <div class="kpi-value"><span id="kpiDeviation">—</span> <small class="fs-6 text-muted">h registradas</small></div>
+          <div class="kpi-sub">Desviación real (app) <b id="kpiRealDeviation">—</b></div>
+          <div class="kpi-sub">Sin justificar <b id="kpiUnexplained">—</b></div>
+          <div class="kpi-sub" id="kpiCauses"></div>
+        </div></div>
+      </div>
+    </div>
+
+    <div id="warnings" class="alert alert-warning d-none py-2">
+      <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Revisar <span class="fw-normal small">(avisos informativos, no impiden guardar)</span></div>
+      <ul class="warn-list mb-0 small" id="warningList"></ul>
+    </div>
+
+    <!-- Secciones -->
+    <div class="card shadow-soft">
+      <div class="card-body">
+        <ul class="nav nav-tabs mb-3" role="tablist">
+          <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabScope" type="button">1. Alcance</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabOos" type="button">2. Fuera de alcance <span class="badge text-bg-light" id="countOos">0</span></button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDeviation" type="button">3. Desviaciones <span class="badge text-bg-light" id="countDeviation">0</span></button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLog" type="button">4. Bitácora <span class="badge text-bg-light" id="countLog">0</span></button></li>
+        </ul>
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="tabScope">
+            <div class="mb-3">
+              <label class="form-label fw-semibold mb-1">Comentario general del alcance</label>
+              <textarea class="form-control section-comment" data-comment="SCOPE" rows="2" placeholder="Resumen del alcance vendido, supuestos, exclusiones…"></textarea>
+            </div>
+            <h5 class="fw-bold mt-4">Horas proyecto</h5>
+            <div class="hint mb-1">Tipo <b>Desarrollo</b> suma en «Desarrollo» y tipo <b>PEM</b> en «Hypercare» del resumen de horas vendidas.</div>
+            <div id="gridDEV"></div>
+            <textarea class="form-control section-comment mt-2" data-comment="DEV" rows="1" placeholder="Comentarios de horas proyecto"></textarea>
+            <h5 class="fw-bold mt-4">Licencias y módulos</h5>
+            <div id="gridLICENSE"></div>
+            <textarea class="form-control section-comment mt-2" data-comment="LICENSE" rows="1" placeholder="Comentarios de licencias y módulos"></textarea>
+            <h5 class="fw-bold mt-4">Hardware</h5>
+            <div id="gridHARDWARE"></div>
+            <textarea class="form-control section-comment mt-2" data-comment="HARDWARE" rows="1" placeholder="Comentarios de hardware"></textarea>
+          </div>
+          <div class="tab-pane fade" id="tabOos">
+            <div id="gridOos"></div>
+            <textarea class="form-control section-comment mt-3" data-comment="OOS" rows="1" placeholder="Comentarios generales de fuera de alcance"></textarea>
+          </div>
+          <div class="tab-pane fade" id="tabDeviation">
+            <div id="gridDeviation"></div>
+            <textarea class="form-control section-comment mt-3" data-comment="DEVIATION" rows="1" placeholder="Comentarios generales de desviaciones"></textarea>
+          </div>
+          <div class="tab-pane fade" id="tabLog">
+            <div class="d-flex flex-wrap gap-2 mb-2 write-only">
+              <button id="addLogTop" class="btn btn-sm btn-dark"><i class="bi bi-plus-lg me-1"></i>Nueva entrada</button>
+              <div class="dropdown">
+                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" id="fromMinutesBtn">
+                  <i class="bi bi-journal-text me-1"></i>Traer desde acta
+                </button>
+                <ul class="dropdown-menu" id="minutesMenu"><li><span class="dropdown-item-text small text-muted">Cargando…</span></li></ul>
+              </div>
+            </div>
+            <div id="gridLog"></div>
+            <textarea class="form-control section-comment mt-3" data-comment="LOG" rows="1" placeholder="Comentarios generales de la bitácora"></textarea>
+          </div>
+        </div>
+        <div class="hint mt-3 write-only">
+          Se guarda solo al salir de cada celda. <kbd>Enter</kbd> en la última fila crea una nueva · <kbd>Shift</kbd>+<kbd>Enter</kbd> salto de línea en textos largos.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/static/nav.js?v=1"></script>
+  <script>window.PROJECT_CODE = {{ project_code|tojson }};</script>
+  <script src="/static/project_sheet.js?v=3"></script>
+</body>
+</html>

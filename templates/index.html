@@ -158,7 +158,7 @@
               {% for project in projects %}
               <tr class="project-row">
                 <td><span class="status-dot status-{{ project.indicator_status }}" aria-label="{{ project.indicator_status }}"></span></td>
-                <td>{{ project.project_name }}</td>
+                <td><a href="/projects/{{ project.project_code | urlencode }}/ficha" class="text-decoration-none fw-semibold" title="Abrir ficha de proyecto">{{ project.project_name }}</a></td>
                 <td class="text-nowrap">{{ project.project_code }}</td>
                 <td class="text-end">{% if project.ordered_total is not none %}{{ "%.2f"|format(project.ordered_total) }}{% else %}—{% endif %}</td>
                 <td class="text-end">{% if project.real_hours is not none %}{{ "%.2f"|format(project.real_hours) }}{% else %}—{% endif %}</td>
@@ -174,6 +174,7 @@
                 <td class="text-end"><a class="count-link" href="/meeting-minutes/list?project_id={{ project.project_id }}">{{ project.minutes_count }}</a></td>
                 <td class="text-end">
                   <div class="project-actions">
+<a href="/projects/{{ project.project_code | urlencode }}/ficha" class="btn btn-sm btn-outline-primary project-action-link" title="Ficha de proyecto" aria-label="Ficha de proyecto"><i class="bi bi-journal-bookmark"></i></a>
                     <a href="/estado-proyecto?q={{ project.project_code | urlencode }}&return_to={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) | urlencode }}" class="btn btn-sm btn-outline-secondary project-action-link" title="Ir al detalle del proyecto" aria-label="Ir al detalle del proyecto"><i class="bi bi-box-arrow-up-right"></i></a>
                     <a href="/projects/{{ project.project_code | urlencode }}/indicators?return_to={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) | urlencode }}&totalHours={{ (project.ordered_total if project.ordered_total is not none else 0) | urlencode }}" class="btn btn-sm btn-outline-secondary project-action-link" title="Ir a indicadores y evolución" aria-label="Ir a indicadores y evolución"><i class="bi bi-graph-up"></i></a>
                     <a href="/projects/{{ project.project_code | urlencode }}/checklist" class="btn btn-sm btn-outline-secondary project-action-link" title="Ir al checklist" aria-label="Ir al checklist"><i class="bi bi-card-checklist"></i></a>

@@ -19,6 +19,9 @@ let tasks = [];
 let allProjects = [];
 let quickAdd = null; // { column, projectId, type, owner } mientras el formulario rápido está abierto
 let filters = loadFilters();
+// ?project_id=N (p. ej. desde la Ficha de proyecto): muestra solo ese proyecto
+// sin tocar los filtros guardados del usuario.
+const focusProjectId = Number(new URLSearchParams(window.location.search).get("project_id") || 0) || null;
 let selectedTask = null;
 let editModal = null;
 let rescheduleModal = null;
@@ -124,6 +127,7 @@ function daysOverdue(task) {
 }
 
 function passesFilters(task) {
+  if (focusProjectId && task.project_id !== focusProjectId) return false;
   if (filters.hiddenProjects.includes(task.project_id)) return false;
   if (filters.type && task.type !== filters.type) return false;
   if (filters.owner && task.owner_role !== filters.owner) return false;
@@ -169,7 +173,19 @@ function projectsFromTasks() {
   return [...byId.values()].sort((a, b) => String(a.name || a.code).localeCompare(String(b.name || b.code), "es"));
 }
 
+function renderProjectFocus() {
+  const banner = $("projectFocus");
+  if (!banner) return;
+  banner.classList.toggle("d-none", !focusProjectId);
+  if (!focusProjectId) return;
+  const project = allProjects.find((p) => Number(p.id ?? p.project_id) === focusProjectId)
+    || projectsFromTasks().find((p) => p.id === focusProjectId);
+  const label = project ? `${project.code || project.project_code || ""} · ${project.name || project.project_name || ""}` : `#${focusProjectId}`;
+  $("projectFocusLabel").textContent = label;
+}
+
 function renderProjectChips() {
+  renderProjectFocus();
   const container = $("projectChips");
   container.innerHTML = "";
   const projects = projectsFromTasks();
